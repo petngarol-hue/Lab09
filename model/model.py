@@ -1,6 +1,8 @@
 from database.parco_DAO import ParcoDAO
 from database.escursione_DAO import EscursioneDAO
 from database.punto_interesse_DAO import PuntoInteresseDAO
+from database.Punto_escursione_DAO import Punto_escursione_DAO
+from database.DB_connect import DBConnect
 
 class Model:
     def __init__(self):
@@ -24,11 +26,12 @@ class Model:
         return ParcoDAO.get_parchi()
 
     def load_escursioni(self):
-        """ Carica tutte le escursioni in un dizionario [id, Escursione]"""
+        """ Carica tutte le escursioni in un dizionario [id: Escursione]"""
         self.escursioni_map = EscursioneDAO.get_escursioni()
 
+
     def load_punti_interesse(self):
-        """ Carica tutti i punti di interesse in un dizionario [id, PuntoInteresse]"""
+        """ Carica tutti i punti di interesse in un dizionario [id: PuntoInteresse]"""
         self.punti_interesse_map = PuntoInteresseDAO.get_punti_interesse()
 
     def load_relazioni(self):
@@ -39,6 +42,21 @@ class Model:
             --> Ogni PuntoInteresse ha un set di Escursioni.
         """
         # TODO
+        self.lista_relazioni = Punto_escursione_DAO.get_punti_escursione()
+
+        for n in self.escursioni_map:
+            print(n)
+            print(self.escursioni_map[n].punti_interesse)
+
+            for l in self.lista_relazioni:
+
+                if n == l[0]:
+                    self.escursioni_map[n].punti_interesse.add(self.punti_interesse_map[l[1]])
+                    self.punti_interesse_map[l[1]].escursioni.add(self.escursioni_map[n])
+
+
+
+
 
     def genera_pacchetto(self, id_parco: str, max_giorni: int = None, max_budget: float = None):
         """
@@ -53,13 +71,64 @@ class Model:
         """
         self._pacchetto_ottimo = []
         self._costo = 0
+        self._max=max_budget
         self._valore_ottimo = -1
-
+        self._giorni_max=max_giorni
+        self._id_parco = id_parco
         # TODO
 
+        self._ricorsione(0,[],0,0,0,set())
+        print(self._pacchetto_ottimo)
         return self._pacchetto_ottimo, self._costo, self._valore_ottimo
 
-    def _ricorsione(self, start_index: int, pacchetto_parziale: list, durata_corrente: int, costo_corrente: float, valore_corrente: int, punti_usati: set):
+    def _ricorsione(self, start_index: int, pacchetto_parziale: list, durata_corrente: int, costo_corrente: float,
+                    valore_corrente: int, punti_usati: set):
         """ Algoritmo di ricorsione che deve trovare il pacchetto che massimizza il voto complessivo dei visitatori"""
 
         # TODO: è possibile cambiare i parametri formali della funzione se ritenuto opportuno
+
+
+        # 🟢 B - Potrebbe non essere necessaria per questo problema
+        if self._valore_ottimo < valore_corrente:
+            self._valore_ottimo = valore_corrente
+            self._pacchetto_ottimo = list(pacchetto_parziale)
+            self._costo=costo_corrente
+
+            return
+
+        for i,n in enumerate(self.escursioni_map.values()):  # un loop, se necessario
+
+            for indice, escursione in enumerate(self.escursioni_map.values()):
+
+                # salto le escursioni già considerate (evita i doppioni)
+                if indice < start_index:
+                    continue
+
+                # solo le escursioni del parco scelto
+                if escursione.id_parco != self._id_parco:
+                    continue
+
+                giorni = durata_corrente + escursione.durata_giorni
+                nuovo_costo = costo_corrente + escursione.costo
+
+                # vincoli
+                if self._giorni_max is not None and giorni > self._giorni_max:
+                    continue
+                if self._costo is not None and nuovo_costo > self._costo:
+                    continue
+                if escursione.punti_interesse & punti_usati:
+                    continue
+
+                # voto dell'escursione: somma su tutti i suoi punti
+                voto = sum(p.voto_visitatori for p in escursione.punti_interesse)
+
+                # scelgo
+                pacchetto_parziale.append(escursione)
+                punti_usati.update(escursione.punti_interesse)
+
+                self._ricorsione(indice + 1, pacchetto_parziale, giorni, nuovo_costo,
+                                 valore_corrente + voto, punti_usati)
+
+                # torno indietro (backtracking)
+                pacchetto_parziale.pop()
+

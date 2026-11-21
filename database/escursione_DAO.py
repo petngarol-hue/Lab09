@@ -66,3 +66,5 @@ class EscursioneDAO:
             cnx.close()
 
         return result
+
+
